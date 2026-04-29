@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mecanum TurboPi Sim - ACT + CVAE + Language Conditioning</title>
+  <link rel="icon" type="image/png" href="vizuara-logo.png">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #e4e4e7;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      font-size: 13px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #viewport {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ---- Top bar ---- */
+
+    #top-bar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      pointer-events: none;
+    }
+
+    #top-bar > * {
+      pointer-events: auto;
+    }
+
+    #brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(10, 10, 12, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 8px 12px;
+      border-radius: 10px;
+      backdrop-filter: blur(8px);
+    }
+
+    .logo-placeholder {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 16px;
+      color: white;
+    }
+
+    #brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+
+    #brand-name {
+      font-size: 11px;
+      color: #a1a1aa;
+      font-weight: 500;
+    }
+
+    #brand-title {
+      font-size: 14px;
+      color: #f4f4f5;
+      font-weight: 600;
+    }
+
+    #mode-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(10, 10, 12, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 6px 8px;
+      border-radius: 10px;
+      backdrop-filter: blur(8px);
+    }
+
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #a1a1aa;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .tab:hover {
+      background: rgba(255, 255, 255, 0.04);
+      color: #e4e4e7;
+    }
+
+    .tab.active {
+      background: rgba(96, 165, 250, 0.14);
+      border-color: rgba(96, 165, 250, 0.3);
+      color: #93c5fd;
+    }
+
+    #mode-label {
+      font-size: 11px;
+      color: #71717a;
+      padding-left: 4px;
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      margin-left: 4px;
+    }
+
+    #camera-label {
+      background: rgba(10, 10, 12, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      color: #d4d4d8;
+      backdrop-filter: blur(8px);
+    }
+
+    /* ---- Intent bar ---- */
+
+    #intent-bar {
+      position: absolute;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      background: rgba(10, 10, 12, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 6px 16px;
+      border-radius: 40px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      z-index: 10;
+    }
+
+    #intent-bar-label {
+      font-size: 11px;
+      color: #a1a1aa;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .intent-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e4e4e7;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .intent-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .intent-btn.active {
+      background: rgba(96, 165, 250, 0.2);
+      border-color: rgba(96, 165, 250, 0.5);
+      color: #93c5fd;
+    }
+
+    .intent-icon {
+      font-size: 14px;
+    }
+
+    #intent-label {
+      font-size: 11px;
+      color: #71717a;
+      padding-left: 8px;
+      border-left: 1px solid rgba(255, 255, 255, 0.1);
+      margin-left: 4px;
+    }
+
+    /* ---- Training panel ---- */
+
+    #training-panel,
+    #inference-panel {
+      position: absolute;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 10, 12, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 14px 18px;
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 540px;
+      backdrop-filter: blur(10px);
+    }
+
+    #stats-row,
+    #inference-predictions {
+      display: flex;
+      gap: 22px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 56px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: #71717a;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      color: #f4f4f5;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #button-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e4e4e7;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn-record {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+    }
+
+    .btn-record:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.22);
+    }
+
+    .btn-stop {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.28);
+      color: #fcd34d;
+    }
+
+    .btn-stop:hover:not(:disabled) {
+      background: rgba(245, 158, 11, 0.18);
+    }
+
+    .btn-download {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.28);
+      color: #86efac;
+    }
+
+    .btn-download:hover:not(:disabled) {
+      background: rgba(34, 197, 94, 0.18);
+    }
+
+    .btn-clear {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    #recording-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #fca5a5;
+      font-weight: 600;
+    }
+
+    .rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.3; }
+    }
+
+    /* ---- Inference panel ---- */
+
+    #model-dropzone {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px dashed rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 12px;
+      color: #a1a1aa;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.15s;
+    }
+
+    #model-dropzone:hover,
+    #model-dropzone.drag-over {
+      background: rgba(96, 165, 250, 0.06);
+      border-color: rgba(96, 165, 250, 0.4);
+      color: #93c5fd;
+    }
+
+    #model-dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    #inference-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #server-url {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e4e4e7;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: ui-monospace, 'JetBrains Mono', monospace;
+      width: 180px;
+    }
+
+    #inference-status {
+      text-align: center;
+      font-size: 11px;
+      color: #71717a;
+    }
+
+    /* ---- FPV inset ---- */
+
+    #fpv-container {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      background: rgba(10, 10, 12, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      backdrop-filter: blur(8px);
+    }
+
+    #fpv-label {
+      font-size: 10px;
+      color: #71717a;
+      text-align: center;
+    }
+
+    #fpv-canvas {
+      image-rendering: pixelated;
+      width: 192px;
+      height: 192px;
+      background: #000;
+      border-radius: 4px;
+    }
+
+    /* ---- Help bar ---- */
+
+    #help-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      display: flex;
+      gap: 24px;
+      background: rgba(10, 10, 12, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 11px;
+      color: #a1a1aa;
+      backdrop-filter: blur(8px);
+    }
+
+    .help-section {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .help-title {
+      color: #f4f4f5;
+      font-weight: 600;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ---- Inference panel extras ---- */
+
+    .btn-primary {
+      background: rgba(96, 165, 250, 0.16);
+      border-color: rgba(96, 165, 250, 0.35);
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: rgba(96, 165, 250, 0.24);
+    }
+
+    .btn-connect {
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.25);
+      color: #4ade80;
+    }
+
+    .btn-connect:hover:not(:disabled) {
+      background: rgba(34, 197, 94, 0.18);
+    }
+
+    .ctrl-or {
+      color: #52525b;
+      font-size: 11px;
+    }
+
+    #resources-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .btn-resource {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #d4d4d8;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 500;
+      transition: all 0.15s;
+      cursor: pointer;
+    }
+
+    .btn-resource:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #f4f4f5;
+    }
+
+    .res-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: rgba(96, 165, 250, 0.16);
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      color: #93c5fd;
+      font-size: 9px;
+      font-weight: 700;
+      font-family: ui-monospace, 'JetBrains Mono', monospace;
+      letter-spacing: -0.5px;
+    }
+
+    #btn-download-data .res-icon {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.3);
+      color: #86efac;
+    }
+
+    #btn-download-model .res-icon {
+      background: rgba(251, 146, 60, 0.14);
+      border-color: rgba(251, 146, 60, 0.3);
+      color: #fdba74;
+    }
+
+    #btn-show-architecture .res-icon {
+      background: rgba(192, 132, 252, 0.14);
+      border-color: rgba(192, 132, 252, 0.3);
+      color: #d8b4fe;
+    }
+
+    /* ---- Architecture modal ---- */
+
+    #arch-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #arch-modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(6px);
+    }
+
+    #arch-modal-content {
+      position: relative;
+      background: rgba(15, 16, 20, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 24px 28px;
+      max-width: 1380px;
+      width: calc(100vw - 80px);
+      max-height: calc(100vh - 80px);
+      overflow: auto;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    #arch-modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      margin-bottom: 20px;
+    }
+
+    #arch-modal-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #f4f4f5;
+      margin-bottom: 4px;
+    }
+
+    #arch-modal-subtitle {
+      font-size: 12px;
+      color: #71717a;
+    }
+
+    #arch-svg-wrap {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    #arch-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    #arch-modal-footer {
+      margin-top: 18px;
+      padding: 12px 14px;
+      background: rgba(192, 132, 252, 0.08);
+      border: 1px solid rgba(192, 132, 252, 0.18);
+      border-radius: 8px;
+      font-size: 12px;
+      color: #d8b4fe;
+      line-height: 1.5;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="viewport"></canvas>
+
+    <!-- Top bar -->
+    <div id="top-bar">
+      <div id="brand">
+        <div class="logo-placeholder">D</div>
+        <div id="brand-text">
+          <span id="brand-name">Dataraft</span>
+          <span id="brand-title">ACT + CVAE + Language Conditioning</span>
+        </div>
+      </div>
+      <div id="mode-tabs">
+        <button class="tab active" data-mode="training">Training</button>
+        <button class="tab" data-mode="inference">Inference</button>
+        <span id="mode-label">Training</span>
+      </div>
+      <div id="camera-label">Third Person (C)</div>
+    </div>
+
+    <!-- Intent selector -->
+    <div id="intent-bar">
+      <span id="intent-bar-label">Intent</span>
+      <button id="intent-left" class="intent-btn active" data-intent="0">
+        <span class="intent-icon">&#x2B9C;</span> Left (1)
+      </button>
+      <button id="intent-right" class="intent-btn" data-intent="1">
+        Right (2) <span class="intent-icon">&#x2B9E;</span>
+      </button>
+      <span id="intent-label">Left</span>
+    </div>
+
+    <!-- Training panel -->
+    <div id="training-panel">
+      <div id="stats-row">
+        <div class="stat">
+          <span class="stat-label">vx</span>
+          <span class="stat-value" id="stat-vx">0.00</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">vy</span>
+          <span class="stat-value" id="stat-vy">0.00</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">omega</span>
+          <span class="stat-value" id="stat-omega">0.00</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Samples</span>
+          <span class="stat-value" id="stat-samples">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">FPS</span>
+          <span class="stat-value" id="stat-fps">0</span>
+        </div>
+      </div>
+      <div id="button-row">
+        <button id="btn-record" class="btn btn-record">Begin (B)</button>
+        <button id="btn-stop" class="btn btn-stop" disabled>End (N)</button>
+        <div id="recording-indicator" class="hidden">
+          <span class="rec-dot"></span> REC
+        </div>
+        <button id="btn-download" class="btn btn-download" disabled>Download JSON (J)</button>
+        <button id="btn-clear" class="btn btn-clear">Clear (K)</button>
+      </div>
+    </div>
+
+    <!-- Inference panel (hidden by default) -->
+    <div id="inference-panel" class="hidden">
+      <div id="model-dropzone">
+        <span id="dropzone-text">Drop model.json here</span>
+        <input type="file" id="model-upload" accept=".json">
+      </div>
+      <div id="inference-controls">
+        <button id="btn-load-latest" class="btn btn-primary">Load Trained Model (T)</button>
+        <span class="ctrl-or">or</span>
+        <input type="text" id="server-url" value="http://localhost:8000" spellcheck="false">
+        <button id="btn-connect-server" class="btn btn-connect">Connect</button>
+        <button id="btn-start-inference" class="btn btn-record" disabled>Autopilot</button>
+        <button id="btn-stop-inference" class="btn btn-stop" disabled>Stop</button>
+      </div>
+      <div id="inference-status">No model loaded</div>
+      <div id="inference-predictions">
+        <div class="stat">
+          <span class="stat-label">pred vx</span>
+          <span class="stat-value" id="pred-vx">--</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">pred vy</span>
+          <span class="stat-value" id="pred-vy">--</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">pred omega</span>
+          <span class="stat-value" id="pred-omega">--</span>
+        </div>
+      </div>
+      <div id="resources-row">
+        <a id="btn-download-notebook" class="btn btn-resource" href="train_in_colab.ipynb" download>
+          <span class="res-icon">NB</span> Colab Notebook
+        </a>
+        <a id="btn-download-data" class="btn btn-resource" href="training_data.json" download>
+          <span class="res-icon res-ds">DS</span> Training Data
+        </a>
+        <a id="btn-download-model" class="btn btn-resource" href="latest_model.json" download="model.json">
+          <span class="res-icon res-md">MD</span> Trained Model
+        </a>
+        <button id="btn-show-architecture" class="btn btn-resource">
+          <span class="res-icon res-ar">AR</span> Architecture
+        </button>
+      </div>
+    </div>
+
+    <!-- FPV inset (always visible) -->
+    <div id="fpv-container">
+      <div id="fpv-label">Model View (128x128)</div>
+      <canvas id="fpv-canvas" width="128" height="128"></canvas>
+    </div>
+
+    <!-- Help bar -->
+    <div id="help-bar">
+      <div class="help-section">
+        <span class="help-title">Drive</span>
+        <span>W / S forward / back</span>
+        <span>A / D strafe</span>
+        <span>Q / E yaw</span>
+        <span>Space brake</span>
+      </div>
+      <div class="help-section">
+        <span class="help-title">Data</span>
+        <span>B begin recording</span>
+        <span>N end recording</span>
+        <span>J download json</span>
+        <span>K clear samples</span>
+      </div>
+      <div class="help-section">
+        <span class="help-title">Intent</span>
+        <span>1 left</span>
+        <span>2 right</span>
+      </div>
+      <div class="help-section">
+        <span class="help-title">Other</span>
+        <span>M toggle mode</span>
+        <span>T load latest</span>
+        <span>C camera</span>
+        <span>R reset car</span>
+      </div>
+    </div>
+
+    <!-- Architecture modal (ACT + CVAE version) -->
+    <div id="arch-modal" class="hidden">
+      <div id="arch-modal-backdrop"></div>
+      <div id="arch-modal-content">
+        <div id="arch-modal-header">
+          <div>
+            <div id="arch-modal-title">ACT + CVAE + Language Conditioning</div>
+            <div id="arch-modal-subtitle">4-layer CNN + Transformer encoder/decoder + CVAE latent + action chunking (K=5) &middot; ~85k params</div>
+          </div>
+          <button id="arch-modal-close" class="btn">Close</button>
+        </div>
+        <div id="arch-svg-wrap">
+          <svg id="arch-svg" viewBox="0 0 1420 400" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#a1a1aa"/>
+              </marker>
+            </defs>
+            <!-- Input image -->
+            <g transform="translate(10,90)">
+              <rect width="110" height="140" rx="10" fill="#1e293b" stroke="#3b82f6" stroke-width="2"/>
+              <text x="55" y="60" text-anchor="middle" fill="#93c5fd" font-size="13" font-weight="600">Input Image</text>
+              <text x="55" y="80" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[3, 128, 128]</text>
+              <text x="55" y="120" text-anchor="middle" fill="#64748b" font-size="9">128x128 RGB</text>
+            </g>
+            <!-- Conv1 -->
+            <g transform="translate(155,110)">
+              <rect width="100" height="100" rx="10" fill="#1e3a5f" stroke="#60a5fa" stroke-width="2"/>
+              <text x="50" y="28" text-anchor="middle" fill="#bfdbfe" font-size="12" font-weight="600">Conv1</text>
+              <text x="50" y="46" text-anchor="middle" fill="#94a3b8" font-size="9">3x3, s2</text>
+              <text x="50" y="62" text-anchor="middle" fill="#94a3b8" font-size="9">3 to 16</text>
+              <text x="50" y="84" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[16,64,64]</text>
+            </g>
+            <!-- Conv2 -->
+            <g transform="translate(290,118)">
+              <rect width="100" height="84" rx="10" fill="#1e3a5f" stroke="#60a5fa" stroke-width="2"/>
+              <text x="50" y="24" text-anchor="middle" fill="#bfdbfe" font-size="12" font-weight="600">Conv2</text>
+              <text x="50" y="40" text-anchor="middle" fill="#94a3b8" font-size="9">3x3, s2</text>
+              <text x="50" y="54" text-anchor="middle" fill="#94a3b8" font-size="9">16 to 32</text>
+              <text x="50" y="74" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[32,32,32]</text>
+            </g>
+            <!-- Conv3 -->
+            <g transform="translate(425,126)">
+              <rect width="100" height="68" rx="10" fill="#1e3a5f" stroke="#60a5fa" stroke-width="2"/>
+              <text x="50" y="22" text-anchor="middle" fill="#bfdbfe" font-size="12" font-weight="600">Conv3</text>
+              <text x="50" y="38" text-anchor="middle" fill="#94a3b8" font-size="9">3x3, s2</text>
+              <text x="50" y="52" text-anchor="middle" fill="#94a3b8" font-size="9">32 to 64</text>
+              <text x="50" y="66" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[64,16,16]</text>
+            </g>
+            <!-- Pool -->
+            <g transform="translate(560,136)">
+              <rect width="110" height="48" rx="10" fill="#3b1e3f" stroke="#c084fc" stroke-width="2"/>
+              <text x="55" y="18" text-anchor="middle" fill="#e9d5ff" font-size="12" font-weight="600">AvgPool 4x4</text>
+              <text x="55" y="34" text-anchor="middle" fill="#94a3b8" font-size="9">spatial, not GAP</text>
+              <text x="55" y="46" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[1024]</text>
+            </g>
+            <!-- Language embedding -->
+            <g transform="translate(560,260)">
+              <rect width="110" height="70" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+              <text x="55" y="22" text-anchor="middle" fill="#a7f3d0" font-size="12" font-weight="600">Lang Embed</text>
+              <text x="55" y="40" text-anchor="middle" fill="#94a3b8" font-size="9">2 intents x 32-d</text>
+              <text x="55" y="56" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[32]</text>
+            </g>
+            <!-- Concat -->
+            <g transform="translate(710,130)">
+              <rect width="80" height="60" rx="10" fill="#2d2235" stroke="#a78bfa" stroke-width="2" stroke-dasharray="4,3"/>
+              <text x="40" y="24" text-anchor="middle" fill="#d8b4fe" font-size="12" font-weight="600">Concat</text>
+              <text x="40" y="42" text-anchor="middle" fill="#94a3b8" font-size="9">1024 + 32</text>
+              <text x="40" y="56" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[1056]</text>
+            </g>
+            <!-- FC1 -->
+            <g transform="translate(830,130)">
+              <rect width="100" height="60" rx="10" fill="#451a03" stroke="#fb923c" stroke-width="2"/>
+              <text x="50" y="22" text-anchor="middle" fill="#fed7aa" font-size="12" font-weight="600">FC1 + ReLU</text>
+              <text x="50" y="40" text-anchor="middle" fill="#94a3b8" font-size="9">1056 to 32</text>
+              <text x="50" y="56" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[32]</text>
+            </g>
+            <!-- FC2 -->
+            <g transform="translate(970,130)">
+              <rect width="90" height="60" rx="10" fill="#451a03" stroke="#fb923c" stroke-width="2"/>
+              <text x="45" y="22" text-anchor="middle" fill="#fed7aa" font-size="12" font-weight="600">FC2</text>
+              <text x="45" y="40" text-anchor="middle" fill="#94a3b8" font-size="9">32 to 3</text>
+              <text x="45" y="56" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">[3]</text>
+            </g>
+            <!-- Output -->
+            <g transform="translate(1100,90)">
+              <rect width="140" height="140" rx="10" fill="#052e1c" stroke="#34d399" stroke-width="2"/>
+              <text x="70" y="30" text-anchor="middle" fill="#a7f3d0" font-size="13" font-weight="600">Action Output</text>
+              <text x="70" y="56" text-anchor="middle" fill="#d1fae5" font-size="12" font-family="monospace">vx (m/s)</text>
+              <text x="70" y="78" text-anchor="middle" fill="#d1fae5" font-size="12" font-family="monospace">vy (m/s)</text>
+              <text x="70" y="100" text-anchor="middle" fill="#d1fae5" font-size="12" font-family="monospace">omega (rad/s)</text>
+              <text x="70" y="126" text-anchor="middle" fill="#64748b" font-size="9">3-DOF holonomic</text>
+            </g>
+            <!-- Language intent label -->
+            <g transform="translate(560,360)">
+              <text x="55" y="0" text-anchor="middle" fill="#34d399" font-size="10" font-weight="600">LANGUAGE INTENT</text>
+              <text x="55" y="14" text-anchor="middle" fill="#71717a" font-size="9">"Turn left" or "Turn right"</text>
+            </g>
+            <!-- Arrows -->
+            <line x1="122" y1="160" x2="153" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="257" y1="160" x2="288" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="392" y1="160" x2="423" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="527" y1="160" x2="558" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="672" y1="160" x2="708" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="792" y1="160" x2="828" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="932" y1="160" x2="968" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="1062" y1="160" x2="1098" y2="160" stroke="#a1a1aa" stroke-width="2" marker-end="url(#arrow)"/>
+            <!-- Lang embed arrow up to concat -->
+            <line x1="615" y1="258" x2="615" y2="210" stroke="#34d399" stroke-width="2"/>
+            <line x1="615" y1="210" x2="708" y2="172" stroke="#34d399" stroke-width="2" marker-end="url(#arrow)"/>
+          </svg>
+        </div>
+        <div id="arch-modal-footer">
+          ACT predicts K=5 future actions at once (action chunking), enabling smoother trajectories than single-step prediction. The CVAE captures multimodal behavior: the same visual input can produce different valid actions. At inference, z=0 (the prior mean) gives deterministic behavior. The language embedding injects the turn intent into both the encoder and decoder, letting the model produce opposite steering from the same visual fork point.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
